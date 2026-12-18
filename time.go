@@ -10,71 +10,18 @@ import (
 	"time"
 )
 
+type options struct {
+	version bool
+	explain bool
+	full    bool
+}
+
 var Version = "dev"
 
 func main() {
-	var (
-		version bool
-		explain bool
-		full    bool
-	)
+	flags, args := parseArgs(os.Args[1:])
 
-	args := os.Args[1:]
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-
-		if arg == "--" {
-			args = args[i+1:]
-
-			break
-		}
-
-		if strings.HasPrefix(arg, "--") {
-			switch arg {
-			case "--version":
-				version = true
-			case "--explain":
-				explain = true
-			case "--full":
-				full = true
-			default:
-				break
-			}
-
-			args = append(args[:i], args[i+1:]...)
-
-			i--
-
-			continue
-		}
-
-		if strings.HasPrefix(arg, "-") && len(arg) > 1 {
-			var consumed bool
-
-			for _, c := range arg[1:] {
-				switch c {
-				case 'v':
-					version = true
-					consumed = true
-				case 'e':
-					explain = true
-					consumed = true
-				case 'f':
-					full = true
-					consumed = true
-				}
-			}
-
-			if consumed {
-				args = append(args[:i], args[i+1:]...)
-
-				i--
-			}
-		}
-	}
-
-	if version {
+	if flags.version {
 		fmt.Printf("time %s\n", Version)
 
 		os.Exit(0)
@@ -129,7 +76,7 @@ func main() {
 		ioEntries = s.ioEntries(ioResult.data)
 	}
 
-	printStats(stats.entries(), ioEntries, explain, full)
+	printStats(stats.entries(), ioEntries, flags.explain, flags.full)
 
 	if waitErr == nil {
 		os.Exit(0)
@@ -142,6 +89,54 @@ func main() {
 	fmt.Fprintf(os.Stderr, "time: failed to run command: %v\n", waitErr)
 
 	os.Exit(1)
+}
+
+func parseArgs(args []string) (options, []string) {
+	var flags options
+
+	for index, arg := range args {
+		if len(arg) < 2 || arg[0] != '-' {
+			return flags, args[index:]
+		}
+
+		if arg[1] == '-' {
+			switch arg {
+			case "--":
+				return flags, args[index+1:]
+			case "--version":
+				flags.version = true
+			case "--explain":
+				flags.explain = true
+			case "--full":
+				flags.full = true
+			}
+
+			continue
+		}
+
+		var consumed bool
+
+		for _, flag := range arg[1:] {
+			switch flag {
+			case 'v':
+				flags.version = true
+			case 'e':
+				flags.explain = true
+			case 'f':
+				flags.full = true
+			default:
+				continue
+			}
+
+			consumed = true
+		}
+
+		if !consumed {
+			return flags, args[index:]
+		}
+	}
+
+	return flags, nil
 }
 
 func formatTime(d time.Duration) string {
