@@ -16,7 +16,21 @@ type options struct {
 	full    bool
 }
 
+type outputTracker struct {
+	file  *os.File
+	wrote bool
+}
+
 var Version = "dev"
+
+func (tracker *outputTracker) Write(data []byte) (int, error) {
+	written, err := tracker.file.Write(data)
+	if written > 0 {
+		tracker.wrote = true
+	}
+
+	return written, err
+}
 
 func main() {
 	flags, args := parseArgs(os.Args[1:])
@@ -35,9 +49,12 @@ func main() {
 
 	cmd := exec.Command(args[0], args[1:]...)
 
+	stdout := outputTracker{file: os.Stdout}
+	stderr := outputTracker{file: os.Stderr}
+
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 
 	totalStart := time.Now()
 
@@ -74,6 +91,10 @@ func main() {
 
 	if s, ok := any(stats).(statsWithIO); ok {
 		ioEntries = s.ioEntries(ioResult.data)
+	}
+
+	if stdout.wrote || stderr.wrote {
+		fmt.Fprintln(os.Stderr)
 	}
 
 	printStats(stats.entries(), ioEntries, flags.explain, flags.full)
